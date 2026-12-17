@@ -58,26 +58,34 @@ input,select,textarea{width:100%;padding:7px 10px;border:1px solid #ccc;border-r
 <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
 <script>
 // DATOS PÚBLICOS DEL MAPA (sin información personal). Formato de cada punto: {lat,lng,nombre,info?}
-// Pega aquí tus arreglos originales (centrosVotacion, deporte, salud, agricultura, educativas, turismo, limites).
+// Pega aquí tus arreglos originales (centros de votación, deporte, salud, agricultura, educación, turismo).
 const S=[["Casco Los Guayos",10.18907,-67.93766],["Araguaney",10.193,-67.93458],["La Pelayera",10.19092,-67.93195],["Las Vegas",10.20032,-67.90926],["Paraparal",10.18768,-67.91783],["Los Guayos Segunda Etapa",10.18042,-67.93745],["Los Guayos Primera Etapa",10.17676,-67.93611],["Negro Primero",10.18378,-67.93295],["Ali Primera",10.1851,-67.93715],["Felix Rios",10.17976,-67.92902],["Aguitas III",10.17007,-67.92968],["Aguitas II",10.17039,-67.92223],["Piedras Negras",10.16481,-67.91992],["Aguitas VI",10.16319,-67.92702],["Aguitas V",10.16397,-67.92396],["Aguitas I",10.17519,-67.93005],["Aguitas IV",10.16779,-67.92179],["Bosque Real",10.19026,-67.90888],["Tacarigua I",10.1899,-67.91535],["Tacarigua II",10.18747,-67.91418],["Tacarigua III",10.18462,-67.91024],["Tacarigua IV",10.18154,-67.90808],["Tacarigua V",10.17873,-67.90887],["Miralvalle",10.18132,-67.91459],["Quintas 2000",10.17613,-67.91514],["Parque Nomentana",10.17735,-67.9121],["San Judas Tadeo",10.16887,-67.89957],["Los Cerritos",10.17066,-67.90945],["Buenaventura",10.17491,-67.89898],["Alicia Pietri",10.16269,-67.90034],["El Roble",10.15926,-67.91397],["La Culebra",10.13746,-67.90164],["Isla La Culebra",10.13792,-67.87517],["Glorieta",10.14097,-67.90094],["Samán Mocho",10.12137,-67.89235],["Pirital",10.10831,-67.89408],["Charal",10.10572,-67.90645],["Cascabel",10.11413,-67.92327],["La Unión",10.10491,-67.9222]];
 window.DATA={
  sectores:S.map(([nombre,lat,lng])=>({nombre,lat,lng})),
- votacion:[],deporte:[],salud:[],agricultura:[],educacion:[],turismo:[],limite:[]
+ votacion:[],deporte:[],salud:[],agricultura:[],educacion:[],turismo:[]
 };
+// ---- LÍMITES (GeoJSON del repositorio)
+const MUNICIPIO='Los Guayos';
+const URLS_MUNICIPIOS=[
+ 'geoBoundaries-VEN-ADM2_simplified.geojson',
+ 'https://raw.githubusercontent.com/jhonmalorne/MapaConcertacionLosGuayos/30b4286b6317b34d92d9b7ec46416f1e8df2a595/geoBoundaries-VEN-ADM2_simplified.geojson'
+];
+const URL_PARROQUIAS='';   // ← si subes un geojson de parroquias, escribe aquí su nombre de archivo
 </script>
 <script>
 (()=>{
 const KEY='lg_estructura_v1',KEX='lg_sectores_extra_v1';
 const ld=k=>{try{return JSON.parse(localStorage.getItem(k))||{}}catch{return {}}};
-let E=ld(KEY);                       // {sectorId:{lideres:[],meta:0,notas:''}}
+let E=ld(KEY);
 let extra=Object.keys(ld(KEX)).length?ld(KEX):[]; if(!Array.isArray(extra))extra=[];
 const save=()=>{localStorage.setItem(KEY,JSON.stringify(E));localStorage.setItem(KEX,JSON.stringify(extra))};
 const slug=n=>n.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[^a-z0-9]+/g,'-');
 const $=i=>document.getElementById(i);
 const map=L.map('map',{center:[10.155,-67.91],zoom:13,zoomControl:false});
 L.control.zoom({position:'bottomright'}).addTo(map);
-const calle=L.tileLayer('https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png',{attribution:'© OpenStreetMap, © CartoDB'}).addTo(map);
-const sat=L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',{attribution:'Esri'});
+// Mapa base: OpenStreetMap (gratuito, sin API key)
+const calle=L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'}).addTo(map);
+const sat=L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',{maxZoom:19,attribution:'Esri'});
 $('bC').onclick=()=>{map.removeLayer(sat);calle.addTo(map)};$('bS').onclick=()=>{map.removeLayer(calle);sat.addTo(map)};
 const gm=(a,b)=>window.open(`https://www.google.com/maps/search/?api=1&query=${a},${b}`,'_blank');
 window.gm=gm;
@@ -85,9 +93,27 @@ window.gm=gm;
 const cats={votacion:['🗳️ Votación','#d42e2e'],deporte:['⚽ Deporte','#1f77b4'],salud:['🏥 Salud','#c9a03d'],agricultura:['🌽 Agricultura','#2e8b57'],educacion:['📚 Educación','#9467bd'],turismo:['🏞️ Turismo','#ff8c42']};
 const overlays={};
 for(const k in cats){const g=L.featureGroup();(DATA[k]||[]).forEach(p=>L.circleMarker([p.lat,p.lng],{radius:7,fillColor:cats[k][1],color:'#fff',weight:2,fillOpacity:.95}).bindPopup(`<b>${p.nombre}</b>${p.info?'<br><small>'+p.info+'</small>':''}<br><button class="btn" onclick="gm(${p.lat},${p.lng})">Google Maps</button>`).addTo(g));overlays[cats[k][0]]=g;if(k==='votacion')g.addTo(map)}
-if(DATA.limite&&DATA.limite.length){overlays['🔷 Límite municipal']=L.polygon(DATA.limite,{color:'#1E90FF',weight:3,dashArray:'8 8',fill:false}).addTo(map)}
 const gSec=L.featureGroup().addTo(map);overlays['🏘️ Sectores']=gSec;
-L.control.layers(null,overlays,{collapsed:true,position:'topright'}).addTo(map);
+const ctl=L.control.layers(null,overlays,{collapsed:true,position:'topright'}).addTo(map);
+// ---- límites desde GeoJSON (capa por debajo de los marcadores)
+map.createPane('limites').style.zIndex=350;
+const nom=f=>f.properties.shapeName||f.properties.name||f.properties.NAME||'';
+async function leerGeo(urls){for(const u of urls){try{const r=await fetch(u);if(r.ok)return await r.json()}catch(e){}}throw new Error('geojson no disponible')}
+(async()=>{
+ try{
+  const gj=await leerGeo(URLS_MUNICIPIOS);
+  const munis=L.geoJSON(gj,{pane:'limites',
+   style:f=>nom(f)===MUNICIPIO?{color:'#1E90FF',weight:3.5,dashArray:'8 8',fillColor:'#1E90FF',fillOpacity:.07}:{color:'#6b7a6b',weight:1,fillOpacity:0},
+   onEachFeature:(f,l)=>l.bindTooltip(nom(f),{sticky:true})}).addTo(map);
+  ctl.addOverlay(munis,'🗺️ Municipios');
+  munis.eachLayer(l=>{if(nom(l.feature)===MUNICIPIO)map.fitBounds(l.getBounds(),{padding:[20,20]})});
+ }catch(e){console.error(e);alert('No se pudo cargar el GeoJSON de municipios. Abre el mapa desde GitHub Pages y verifica que el archivo esté en el repositorio.')}
+ if(URL_PARROQUIAS){try{
+  const gp=await leerGeo([URL_PARROQUIAS]);
+  const par=L.geoJSON(gp,{pane:'limites',style:{color:'#e07b00',weight:1.5,fillOpacity:0},onEachFeature:(f,l)=>l.bindTooltip(nom(f)||f.properties.PARROQUIA||'',{sticky:true})}).addTo(map);
+  ctl.addOverlay(par,'📍 Parroquias');
+ }catch(e){console.error(e)}}
+})();
 // ---- sectores
 const all=()=>[...DATA.sectores,...extra].map(s=>({...s,id:slug(s.nombre)}));
 const get=id=>E[id]||(E[id]={lideres:[],meta:0,notas:''});
